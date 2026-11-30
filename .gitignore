@@ -1,0 +1,22 @@
+# 构建产物
+target/
+*.class
+*.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# 本地日志与临时文件
+logs/
+*.log
+*.tmp
+
+# 说明：本项目的 MySQL 账号与 DashScope key 写在 src/main/resources/application.yml 里，
+# 目的是让「clone 下来就能跑」——这是用户明确要求的演示配置。
+# 如果要推到远端仓库，请把下面两行的注释打开，并把配置改成读环境变量：
+#   spring.datasource.username / password、agent-platform.dashscope.api-key
+# .env
+# application-local.yml

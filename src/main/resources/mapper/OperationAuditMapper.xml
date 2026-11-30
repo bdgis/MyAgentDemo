@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 风险操作留痕。写入只有一条 upsert，靠 COALESCE 实现「先落决策、后补结果」的分段补齐 -->
+<mapper namespace="com.agentplatform.persistence.mapper.OperationAuditMapper">
+
+    <!--
+      一次风险工具调用会产生两次 upsert：
+        1) 确认阶段：decision / decidedBy / reason / remember / arguments
+        2) 执行阶段：outcome / resultExcerpt
+      谁先到都能写，后到的只补自己那段、不覆盖已有值，所以这里全部用 COALESCE。
+      remember 用 GREATEST：一旦用户勾过「以后都允许」就不该被后续的 outcome 写回 0。
+
+      MySQL 8.0.19+ 的 VALUES() 已废弃，改用 AS new_row 行别名；
+      注意裸列名在别名形式下会报 ambiguous，必须显式带表名限定「旧值」。
+    -->
+    <insert id="upsert" parameterType="com.agentplatform.persistence.entity.OperationAuditEntity">
+        INSERT INTO ai_operation_audit
+            (tool_call_id, session_id, user_id, tool_name, tool_title,
+             arguments, decision, decided_by, reason, remember, outcome, result_excerpt)
+        VALUES
+            (#{toolCallId}, #{sessionId}, #{userId}, #{toolName}, #{toolTitle},
+             #{arguments}, #{decision}, #{decidedBy}, #{reason}, #{remember}, #{outcome}, #{resultExcerpt})
+        AS new_row
+        ON DUPLICATE KEY UPDATE
+            tool_name      = COALESCE(new_row.tool_name, ai_operation_audit.tool_name),
+            tool_title     = COALESCE(new_row.tool_title, ai_operation_audit.tool_title),
+            arguments      = COALESCE(new_row.arguments, ai_operation_audit.arguments),
+            decision       = COALESCE(new_row.decision, ai_operation_audit.decision),
+            decided_by     = COALESCE(new_row.decided_by, ai_operation_audit.decided_by),
+            reason         = COALESCE(new_row.reason, ai_operation_audit.reason),
+            remember       = GREATEST(ai_operation_audit.remember, new_row.remember),
+            outcome        = COALESCE(new_row.outcome, ai_operation_audit.outcome),
+            result_excerpt = COALESCE(new_row.result_excerpt, ai_operation_audit.result_excerpt)
+    </insert>
+
+    <sql id="columns">
+        audit_id, tool_call_id, session_id, user_id, tool_name, tool_title,
+        arguments, decision, decided_by, reason, remember, outcome, result_excerpt,
+        created_at, updated_at
+    </sql>
+
+    <!-- 命中唯一键 uk_audit_tool_call，最多一行 -->
+    <select id="findByToolCall" resultType="com.agentplatform.persistence.entity.OperationAuditEntity">
+        SELECT <include refid="columns"/>
+        FROM ai_operation_audit
+        WHERE session_id = #{sessionId}
+          AND tool_call_id = #{toolCallId}
+        LIMIT 1
+    </select>
+
+    <select id="listRecentByUser" resultType="com.agentplatform.persistence.entity.OperationAuditEntity">
+        SELECT <include refid="columns"/>
+        FROM ai_operation_audit
+        WHERE user_id = #{userId}
+        ORDER BY created_at DESC, audit_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- sessionId 来自客户端，必须叠加 user_id 才能保证只能看自己的 -->
+    <select id="listBySession" resultType="com.agentplatform.persistence.entity.OperationAuditEntity">
+        SELECT <include refid="columns"/>
+        FROM ai_operation_audit
+        WHERE session_id = #{sessionId}
+          AND user_id = #{userId}
+        ORDER BY created_at, audit_id
+    </select>
+
+    <delete id="deleteBySession">
+        DELETE FROM ai_operation_audit
+        WHERE session_id = #{sessionId}
+          AND user_id = #{userId}
+    </delete>
+
+</mapper>

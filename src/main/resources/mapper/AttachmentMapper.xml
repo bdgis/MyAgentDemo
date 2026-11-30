@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 附件 SQL。注意区分「列表不捞二进制」和「对话时按需捞正文」两种读取姿势 -->
+<mapper namespace="com.agentplatform.persistence.mapper.AttachmentMapper">
+
+    <insert id="insert" parameterType="com.agentplatform.persistence.entity.AttachmentEntity">
+        INSERT INTO ai_attachment (attachment_id, session_id, user_id, file_name, content_type,
+                                   size_bytes, sha256, text_content, binary_content,
+                                   text_truncated, parse_status, error_message)
+        VALUES (#{attachmentId}, #{sessionId}, #{userId}, #{fileName}, #{contentType},
+                #{sizeBytes}, #{sha256}, #{textContent}, #{binaryContent},
+                #{textTruncated}, #{parseStatus}, #{errorMessage})
+    </insert>
+
+    <select id="findById" resultType="com.agentplatform.persistence.entity.AttachmentEntity">
+        SELECT attachment_id, session_id, user_id, file_name, content_type, size_bytes, sha256,
+               text_content, binary_content, text_truncated, parse_status, error_message, created_at
+        FROM ai_attachment
+        WHERE attachment_id = #{attachmentId}
+    </select>
+
+    <!-- 列表页：不取 binary_content，也不取全文，只给元信息 + 文本长度。
+         sessionId 由客户端声明，不同用户可能撞同一个值，所以必须叠加 user_id。
+         两列投影都是「在库里算」：has_binary 告诉前端这份原文能不能下载，
+         text_chars 告诉它抽出来多少字，省掉把 longblob / mediumtext 读进内存的开销 -->
+    <select id="listBySession" resultType="com.agentplatform.persistence.entity.AttachmentEntity">
+        SELECT attachment_id, session_id, user_id, file_name, content_type, size_bytes, sha256,
+               text_truncated, parse_status, error_message, created_at,
+               (binary_content IS NOT NULL) AS has_binary,
+               CHAR_LENGTH(text_content) AS text_chars
+        FROM ai_attachment
+        WHERE session_id = #{sessionId}
+          AND user_id = #{userId}
+        ORDER BY created_at, attachment_id
+    </select>
+
+    <!-- 对话时按 ID 批量捞元信息 + 抽取文本；字节走 findBinaryOnly 按需取，见 mapper 接口注释。
+         has_binary 同样是「只判断、不读取」，供历史消息决定给不给下载按钮 -->
+    <select id="listByIds" resultType="com.agentplatform.persistence.entity.AttachmentEntity">
+        SELECT attachment_id, session_id, user_id, file_name, content_type, size_bytes, sha256,
+               text_content, text_truncated, parse_status, error_message, created_at,
+               (binary_content IS NOT NULL) AS has_binary
+        FROM ai_attachment
+        WHERE user_id = #{userId}
+          AND attachment_id IN
+        <foreach collection="attachmentIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY created_at, attachment_id
+    </select>
+
+    <!-- 原始字节：图片和文档都存了，只有真正要用（多模态入参 / 原文下载）才读。
+         返回实体而不是 byte[] —— MyBatis 会把数组返回类型当成多行结果集处理 -->
+    <select id="findBinaryOnly" resultType="com.agentplatform.persistence.entity.AttachmentEntity">
+        SELECT attachment_id, binary_content
+        FROM ai_attachment
+        WHERE attachment_id = #{attachmentId}
+    </select>
+
+    <delete id="deleteBySession">
+        DELETE FROM ai_attachment
+        WHERE session_id = #{sessionId}
+          AND user_id = #{userId}
+    </delete>
+
+</mapper>

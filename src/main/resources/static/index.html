@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>搭办助手</title>
+<!-- 内联 SVG 图标：省一个静态文件，也避免浏览器默认请求 /favicon.ico 在服务端刷 404 日志 -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232f6bff'/><text x='16' y='22' font-size='16' font-family='sans-serif' fill='white' text-anchor='middle'>搭</text></svg>">
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#fff; --line:#e6e8ee; --text:#1f2329; --muted:#8a919f;
+    --brand:#2f6bff; --brand-dark:#1f52d6; --brand-soft:#eef3ff;
+    --danger:#e5484d; --danger-soft:#fff1f1; --ok:#12a150; --warn:#c2410c;
+    --radius:12px; --shadow:0 6px 24px rgba(31,35,41,.08);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  button,select,textarea,input{font:inherit;color:inherit}
+  .app{display:flex;height:100vh;overflow:hidden}
+
+  /* ---------- 侧边栏 ---------- */
+  .sidebar{width:272px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .brand{display:flex;gap:10px;align-items:center;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2f6bff,#7aa2ff);color:#fff;
+    display:grid;place-items:center;font-weight:700;flex:none}
+  .brand b{display:block;font-size:15px}
+  .brand small{color:var(--muted);font-size:12px}
+  .side-body{flex:1;overflow:auto;padding:14px 12px 0}
+  .section-title{font-size:12px;color:var(--muted);margin:6px 6px 8px;letter-spacing:.5px}
+  #sessionList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+  .sess{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+  .sess:hover{background:#f3f5f9}
+  .sess.active{background:var(--brand-soft);border-color:#d5e2ff}
+  .sess-main{flex:1;min-width:0}
+  .sess-title{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sess-meta{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--danger);flex:none}
+  .sess-del{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:2px 4px;border-radius:6px}
+  .sess-del:hover{color:var(--danger);background:#fff}
+  .side-foot{border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
+  .side-foot label{font-size:12px;color:var(--muted)}
+  select,.inp{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+  .inp:focus{outline:none;border-color:#b9ccff}
+  /* 侧栏入口：竖排、每个按钮独占一行，将来加功能就是加一行，不会互相挤压 */
+  .side-nav{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+  .nav-item{width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;
+    padding:9px 12px;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-item:hover{border-color:#c9d4ee;background:#fafbff;color:var(--brand)}
+  .nav-item.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600;text-align:center}
+  .nav-item.primary:hover{background:var(--brand-dark);color:#fff}
+
+  /* ---------- 侧栏底部身份卡（只展示，不再提供页面内切换） ---------- */
+  .who{display:flex;align-items:center;gap:10px}
+  .who .avatar{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#2f6bff,#7aa2ff)}
+  .who-main{flex:1;min-width:0}
+  .who-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .who-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .logout{flex:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;
+    font-size:12px;cursor:pointer;color:var(--muted)}
+  .logout:hover{border-color:#ffb4b4;color:var(--danger);background:var(--danger-soft)}
+
+  /* ---------- 登录页：未登录时盖住整个应用 ---------- */
+  .login{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;
+    background:radial-gradient(900px 520px at 18% 12%,#e6eeff 0%,rgba(230,238,255,0) 62%),
+               radial-gradient(760px 460px at 88% 88%,#eff3ff 0%,rgba(239,243,255,0) 58%),var(--bg)}
+  .login.on{display:flex}
+  .login-card{width:min(430px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;
+    box-shadow:0 18px 50px rgba(31,35,41,.12);padding:26px 26px 22px}
+  .login-hd{display:flex;gap:12px;align-items:center;margin-bottom:20px}
+  .login-hd .logo{width:42px;height:42px;border-radius:12px;font-size:17px}
+  .login-hd b{display:block;font-size:17px}
+  .login-hd small{color:var(--muted);font-size:12px}
+  .login-field{display:block;margin-bottom:12px}
+  .login-field span{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  .login-act{display:flex;gap:10px}
+  .login-act .primary{flex:1}
+  .login-tip{margin:14px 0 0;font-size:12px;color:var(--muted);line-height:1.7}
+  .login-known{margin-top:18px;border-top:1px dashed var(--line);padding-top:14px}
+  .login-known .section-title{margin:0 0 8px}
+  .known-list{display:flex;flex-wrap:wrap;gap:8px}
+  .known{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;cursor:pointer;font-size:12px}
+  .known:hover{border-color:#c9d4ee;color:var(--brand);background:#fafbff}
+  .known i{color:var(--muted);font-style:normal}
+
+  /* ---------- 主区 ---------- */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .chat-head{height:60px;flex:none;background:var(--panel);border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;padding:0 22px}
+  .chat-head h2{margin:0;font-size:15px}
+  .chat-head p{margin:0;font-size:12px;color:var(--muted)}
+  .badge{font-size:12px;color:var(--muted);background:#f1f3f8;border:1px solid var(--line);border-radius:20px;padding:4px 12px}
+  .messages{flex:1;overflow:auto;padding:22px 22px 8px;display:flex;flex-direction:column;gap:16px}
+  /* 子项一律不参与收缩：可滚动的纵向 flex 里默认 flex-shrink:1，
+     会把「执行过程」这类内容很高的块压成一行高（正文被 overflow:hidden 裁掉） */
+  .messages>*{flex:none}
+  .msg{display:flex;gap:10px;max-width:940px}
+  .msg.me{margin-left:auto;flex-direction:row-reverse}
+  .avatar{width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center;font-size:12px;color:#fff;background:#98a2b3}
+  .msg.bot .avatar{background:linear-gradient(135deg,#2f6bff,#7aa2ff)}
+  .bubble{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow);white-space:pre-wrap;word-break:break-word}
+  .msg.me .bubble{background:var(--brand);border-color:var(--brand);color:#fff}
+  .bubble.err{background:var(--danger-soft);border-color:#ffd6d6;color:#8b1d20}
+  .empty{margin:auto;text-align:center;color:var(--muted);max-width:520px}
+  .empty h3{color:var(--text);margin:0 0 6px}
+  .sugs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  .sug{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 14px;cursor:pointer;font-size:13px}
+  .sug:hover{border-color:#c9d4ee;color:var(--brand)}
+
+  /* 工具步骤（渲染在执行过程时间线里，不再是独立卡片） */
+  .tool{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 10px}
+  .tool-hd{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap;row-gap:2px}
+  .tool-hd b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .tool-hd code{background:#eef1f7;border-radius:5px;padding:1px 6px;font-size:11px;color:#5b6577;flex:none}
+  .tag{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:20px;background:#eaf7ef;color:var(--ok);flex:none}
+  .tag.wait{background:#fff5e6;color:var(--warn)}
+  .tag.deny{background:var(--danger-soft);color:var(--danger)}
+  .tool pre{margin:8px 0 0;background:#f3f5f9;border-radius:8px;padding:8px 10px;font-size:11px;
+    max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+
+  /* 执行过程：默认折成一行摘要，点开看思考与工具步骤（实时流和历史回放共用） */
+  .proc{border:1px solid var(--line);background:#fbfcfe;border-radius:12px;max-width:940px;overflow:hidden}
+  .proc-hd{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;font-size:12px;
+    color:var(--muted);user-select:none}
+  .proc-hd:hover{background:#f4f7fc;color:var(--brand)}
+  .proc-hd b{color:#5b6577;font-weight:600;white-space:nowrap;flex:none}
+  .proc-hd .caret{font-size:9px;transition:transform .15s;flex:none}
+  .proc.open .proc-hd .caret{transform:rotate(90deg)}
+  .proc-sum{margin-left:auto;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .proc-bd{display:none;border-top:1px solid var(--line);padding:10px 12px;flex-direction:column;gap:8px}
+  .proc.open .proc-bd{display:flex}
+  .step-hd{font-size:12px;color:#5b6577;display:flex;align-items:center;gap:6px;margin-bottom:4px}
+  .think-body{background:#fff;border:1px dashed var(--line);border-radius:8px;padding:8px 10px;
+    font-size:12px;line-height:1.75;color:#6b7484;white-space:pre-wrap;word-break:break-word;
+    max-height:260px;overflow:auto}
+  .think-body .cursor{display:inline-block;width:6px;height:12px;background:#c3ccdd;
+    vertical-align:-1px;animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .proc-ft{border-top:1px dashed var(--line);padding-top:7px;font-size:11px;color:var(--muted)}
+  .proc-warn{border:1px solid #ffe1b0;background:#fff7e6;border-radius:8px;padding:7px 10px;
+    font-size:12px;color:#8a5200}
+
+  /* 用户气泡里的附件条：只显示名称/体积/下载，不显示注入给模型的正文 */
+  .att-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .msg.me .att-list{margin-top:10px;border-top:1px solid rgba(255,255,255,.25);padding-top:8px}
+  .att{display:flex;align-items:center;gap:7px;font-size:12px;background:#f6f8fc;border:1px solid var(--line);
+    border-radius:8px;padding:5px 9px;color:#41495a}
+  .msg.me .att{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3);color:#fff}
+  .att-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .att-size{flex:none;opacity:.75}
+  .att-dl{flex:none;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 7px;
+    font-size:11px;color:var(--brand);text-decoration:none}
+  .msg.me .att-dl{border-color:rgba(255,255,255,.45);background:transparent;color:#fff}
+  .att-dl:hover{background:var(--brand-soft)}
+  .msg.me .att-dl:hover{background:rgba(255,255,255,.28);color:#fff}
+
+  /* 确认卡 */
+  .confirm{border:1px solid #ffd6d6;background:var(--danger-soft);border-radius:12px;padding:14px;max-width:940px;margin-top:4px}
+  .confirm h4{margin:0 0 4px;font-size:14px;color:#8b1d20}
+  .confirm ul{margin:8px 0;padding-left:18px}
+  .confirm li{margin:4px 0}
+  .confirm pre{margin:6px 0 0;background:#fff;border:1px solid #ffe0e0;border-radius:8px;padding:8px 10px;font-size:11px;white-space:pre-wrap}
+  .confirm-act{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+  .confirm-act label{font-size:12px;color:#7a2b2d;display:flex;align-items:center;gap:5px}
+
+  /* 输入区 */
+  .composer{flex:none;background:var(--panel);border-top:1px solid var(--line);padding:12px 22px 16px}
+  .attach-strip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .chip{display:flex;align-items:center;gap:6px;background:#f1f3f8;border:1px solid var(--line);border-radius:20px;padding:4px 6px 4px 12px;font-size:12px}
+  .chip.x{cursor:pointer;color:var(--muted);border:0;background:transparent;font-size:15px;line-height:1}
+  .chip.warn{background:#fff7e6;border-color:#ffe1b0;color:#8a5200}
+  .ok-badge{font-size:11px;color:var(--ok)}
+  .box{display:flex;gap:10px;align-items:flex-end;border:1px solid var(--line);border-radius:14px;padding:10px;background:#fcfdff}
+  .box:focus-within{border-color:#b9ccff}
+  textarea{flex:1;border:0;background:transparent;resize:none;min-height:46px;max-height:180px;outline:none;padding:4px 2px}
+  .icon-btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px;cursor:pointer;white-space:nowrap}
+  .icon-btn:hover{border-color:#c9d4ee}
+  .primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .primary:hover{background:var(--brand-dark)}
+  .primary:disabled,.icon-btn:disabled{opacity:.5;cursor:not-allowed}
+  .hint{margin:8px 2px 0;font-size:12px;color:var(--muted)}
+
+  /* ---------- 弹窗 ---------- */
+  .mask{position:fixed;inset:0;background:rgba(31,35,41,.42);display:none;align-items:center;justify-content:center;z-index:50;padding:24px}
+  .mask.on{display:flex}
+  .modal{background:#fff;border-radius:16px;width:min(1040px,100%);max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+  .modal-hd{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .modal-hd h3{margin:0;font-size:15px}
+  .close{border:0;background:transparent;font-size:22px;color:var(--muted);cursor:pointer;line-height:1}
+  .modal-bd{padding:18px 20px;overflow:auto}
+  .skill-row{display:flex;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+  .skill-row.main{flex:1}
+  .skill-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .skill-top b{font-size:14px}
+  .pill{font-size:11px;padding:2px 8px;border-radius:20px;background:#eef1f7;color:#5b6577}
+  .pill.all{background:#eaf7ef;color:var(--ok)}
+  .pill.group{background:#fff5e6;color:var(--warn)}
+  .pill.mine{background:var(--brand-soft);color:var(--brand)}
+  .skill-desc{color:var(--muted);font-size:12px;margin:4px 0}
+  .skill-act{display:flex;flex-direction:column;gap:6px;justify-content:center}
+  .skill-act button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;cursor:pointer;font-size:12px}
+  .skill-act button:hover{border-color:#c9d4ee}
+  .skill-act button.del:hover{border-color:#ffb4b4;color:var(--danger);background:var(--danger-soft)}
+  .form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;border-top:1px dashed var(--line);padding-top:14px}
+  .form .full{grid-column:1/-1}
+  .form label{font-size:12px;color:var(--muted);display:block;margin-bottom:5px}
+  .radios{display:flex;gap:14px;flex-wrap:wrap}
+  .radios label{display:flex;gap:5px;align-items:center;color:inherit;font-size:13px;cursor:pointer}
+  .grp{display:flex;gap:6px;flex-wrap:wrap}
+  .grp label{border:1px solid var(--line);border-radius:20px;padding:4px 12px;font-size:12px;cursor:pointer;color:inherit}
+  .grp input{display:none}
+  .grp label.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+  textarea.code{width:100%;min-height:180px;border:1px solid var(--line);border-radius:10px;padding:10px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6;outline:none}
+  textarea.code:focus{border-color:#b9ccff}
+  .tip{background:#f7f9ff;border:1px solid #e0e9ff;border-radius:10px;padding:10px 12px;font-size:12px;color:#3a4a6b}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500;font-size:12px}
+  .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:#1f2329;color:#fff;
+    padding:10px 18px;border-radius:22px;font-size:13px;z-index:120;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1}
+  .muted{color:var(--muted)}
+  code.inl{background:#eef1f7;border-radius:5px;padding:1px 5px;font-size:12px}
+  .spin{display:inline-block;width:12px;height:12px;border:2px solid #cfd8ea;border-top-color:var(--brand);
+    border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes s{to{transform:rotate(360deg)}}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#dfe3ec;border-radius:6px}
+  ::-webkit-scrollbar-thumb:hover{background:#cdd3e0}
+</style>
+</head>
+<body>
+<!-- ============ 登录页：只填姓名，没注册过就地注册 ============ -->
+<div class="login" id="loginView">
+  <div class="login-card">
+    <div class="login-hd">
+      <div class="logo">搭</div>
+      <div><b>搭办助手</b><small>运营 · 结算 · 风控的智能助理</small></div>
+    </div>
+    <label class="login-field">
+      <span>姓名</span>
+      <input class="inp" id="loginName" placeholder="输入你的姓名，如 马艳磊" maxlength="32" autocomplete="off">
+    </label>
+    <div class="login-act">
+      <button class="icon-btn primary" id="btnLogin">进入搭办助手</button>
+    </div>
+    <p class="login-tip">不用单独申请账号：填一个没用过的名字就自动建好，下次同名进来还是你的会话和技能。</p>
+    <div class="login-known" id="loginKnown" hidden>
+      <div class="section-title">已有账号，点一下直接填入</div>
+      <div class="known-list" id="knownList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="app" style="display:none">
+  <!-- ============ 侧边栏：新建会话 / 功能入口 / 历史会话 / 当前身份 ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">搭</div>
+      <div><b>搭办助手</b></div>
+    </div>
+    <div class="side-body">
+      <nav class="side-nav">
+        <button class="nav-item primary" id="btnNew">＋ 新建会话</button>
+        <button class="nav-item" id="btnSkills">🧩 技能管理</button>
+        <button class="nav-item" id="btnTools">🛡️ 工具与权限</button>
+      </nav>
+      <div class="section-title">历史会话</div>
+      <ul id="sessionList"></ul>
+    </div>
+    <div class="side-foot">
+      <div class="who">
+        <div class="avatar" id="whoAvatar">搭</div>
+        <div class="who-main">
+          <div class="who-name" id="whoName">未登录</div>
+          <div class="who-sub" id="whoSub">请先在登录页填写姓名</div>
+        </div>
+        <button class="logout" id="btnLogout" title="退出登录">退出</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区：对话 ============ -->
+  <main class="main">
+    <header class="chat-head">
+      <div>
+        <h2 id="chatTitle">新会话</h2>
+        <p id="chatSub">选择左侧历史会话可继续，或直接开始新对话</p>
+      </div>
+      <span class="badge" id="modelBadge">加载中…</span>
+    </header>
+
+    <div class="messages" id="messages"></div>
+
+    <div class="composer">
+      <div class="attach-strip" id="attachStrip"></div>
+      <div class="box">
+        <textarea id="input" placeholder="问我任何运营/结算/风控相关的问题，可上传文档或图片"></textarea>
+        <button class="icon-btn" id="btnFile" title="上传附件（可一次多选：txt/md/csv/pdf/docx/xlsx/图片）" aria-label="上传附件">📎</button>
+        <input type="file" id="fileInput" hidden multiple>
+        <button class="icon-btn" id="btnStop" hidden>停止</button>
+        <button class="icon-btn primary" id="btnSend">发送</button>
+      </div>
+      <p class="hint">Enter 发送 · Shift+Enter 换行 · 支持 txt/md/csv/pdf/docx/xlsx/图片 · 涉及资金的操作会先请你确认<span id="attachHint"></span></p>
+    </div>
+  </main>
+</div>
+
+<!-- ============ 技能管理 ============ -->
+<div class="mask" id="skillMask">
+  <div class="modal">
+    <div class="modal-hd">
+      <h3>技能管理 <span class="muted" style="font-weight:400;font-size:12px">可见即可用：列表里的技能就是助手能加载的技能</span></h3>
+      <button class="close" data-close="skillMask">×</button>
+    </div>
+    <div class="modal-bd">
+      <div id="skillList"></div>
+      <div id="skillForm"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 工具与权限说明 ============ -->
+<div class="mask" id="toolMask">
+  <div class="modal" style="width:min(820px,100%)">
+    <div class="modal-hd">
+      <h3>工具与权限</h3>
+      <button class="close" data-close="toolMask">×</button>
+    </div>
+    <div class="modal-bd" id="toolBody"></div>
+  </div>
+</div>
+
+<!-- ============ 通用二次确认（破坏性操作用它，不用原生 confirm） ============ -->
+<div class="mask" id="askMask">
+  <div class="modal" style="width:min(420px,100%)">
+    <div class="modal-hd">
+      <h3 id="askTitle">确认操作</h3>
+      <button class="close" id="askClose" data-close="askMask">×</button>
+    </div>
+    <div class="modal-bd">
+      <p id="askText" style="margin:0 0 16px;font-size:14px;line-height:1.65"></p>
+      <div style="display:flex;gap:10px;justify-content:flex-end">
+        <button class="icon-btn" id="askNo">取消</button>
+        <button class="icon-btn primary" id="askYes">确定</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================================
+ * 搭办助手前端
+ * 单文件、无框架、无构建：只覆盖需求里的四件事 —— 对话（含附件）、风险确认、
+ * 历史会话、技能管理（含小组授权）。
+ * 身份来自登录页：POST /api/auth/login 拿到 userId 存本地，之后每个请求都带请求头 X-User-Id，
+ * 服务端每次请求重新判权，前端隐藏按钮只是体验，不是防线。
+ * ========================================================================= */
+
+const state = {
+  user: localStorage.getItem('ll_user') || '',   // 登录成功后服务端下发的 userId
+  me: null,             // 当前身份详情：displayName / dept / groupNames
+  groups: [],
+  sessionId: '',
+  title: '新会话',
+  streaming: false,
+  pending: [],        // 当前会话待确认的风险操作
+  attachments: [],    // 本条消息已上传待发送的附件
+  skills: [],
+  ctrl: null,         // 用于中断 SSE
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => (s == null ? '' : String(s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+
+function toast(msg, kind) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.background = kind === 'err' ? '#e5484d' : '#1f2329';
+  t.classList.add('on');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+/**
+ * 页内二次确认，resolve true=确定 / false=取消。
+ *
+ * <p>不用原生 <code>confirm()</code>：它是同步阻塞的，弹窗没点掉之前整个页面主线程都停在那儿，
+ * 内嵌 webview（以及自动化）里既点不到也接不住，页面看起来就是「卡死」。
+ * 点 × 或点遮罩一律按取消处理，避免调用方 await 永远挂起。
+ */
+function askConfirm(message, title) {
+  return new Promise(resolve => {
+    const mask = $('askMask');
+    $('askTitle').textContent = title || '确认操作';
+    $('askText').textContent = message;
+    mask.classList.add('on');
+    const onClose = (val) => {
+      mask.classList.remove('on');
+      $('askYes').onclick = $('askNo').onclick = null;
+      mask.removeEventListener('click', onMask);
+      $('askClose').removeEventListener('click', onCancel);
+      resolve(val);
+    };
+    const onMask = (e) => { if (e.target === mask) onClose(false); };
+    const onCancel = () => onClose(false);
+    $('askYes').onclick = () => onClose(true);
+    $('askNo').onclick = () => onClose(false);
+    mask.addEventListener('click', onMask);
+    $('askClose').addEventListener('click', onCancel);
+  });
+}
+
+/* ---------- 统一请求：自动带身份头，拆 Result 外壳 ---------- */
+async function api(path, opts = {}) {
+  const headers = opts.headers || {};
+  if (state.user) headers['X-User-Id'] = state.user;
+  if (opts.json !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(opts.json);
+  }
+  const res = await fetch(path, {...opts, headers});
+  let data;
+  try { data = await res.json(); } catch (e) { throw new Error('HTTP ' + res.status + ' 返回不是 JSON'); }
+  if (!data.success) {
+    const err = new Error(data.message || '请求失败');
+    err.code = data.errorCode;
+    err.status = res.status;
+    err.data = data.data;
+    throw err;
+  }
+  return data.data;
+}
+
+/* =========================================================================
+ * 初始化：本地身份校验 → 进主界面 / 回登录页
+ * ========================================================================= */
+async function boot() {
+  bindLogin();
+  if (state.user) {
+    try {
+      // 本地存的 userId 仍然有效就直接进主界面，省掉一次登录页
+      state.me = await api('/api/auth/me');
+      await enterApp();
+      return;
+    } catch (e) {
+      // 账号被停用或在别的机器上注册过：清掉身份，别留一个空白主界面
+      localStorage.removeItem('ll_user');
+      state.user = '';
+      state.me = null;
+    }
+  }
+  await showLogin();
+}
+
+/** 登录页：姓名是唯一入口，已注册 = 登录，没注册 = 顺手建号 */
+async function showLogin() {
+  $('app').style.display = 'none';
+  $('loginView').classList.add('on');
+  $('loginName').value = '';
+  $('loginName').focus();
+  try {
+    // 演示环境把已有账号列出来，方便直接点进去试不同权限视角
+    const users = await api('/api/users');
+    $('knownList').innerHTML = users.map(u => `<button class="known" data-n="${esc(u.displayName)}">
+        ${esc(u.displayName)} <i>${esc(u.dept || '-')}｜${esc(u.groupNames.length ? u.groupNames.join('、') : '无小组')}</i></button>`).join('');
+    $('loginKnown').hidden = !users.length;
+  } catch (e) {
+    $('loginKnown').hidden = true;
+  }
+}
+
+/** 姓名换身份，成功后才渲染主界面 */
+async function submitLogin() {
+  const name = $('loginName').value.trim();
+  if (!name) { toast('请先填写姓名'); $('loginName').focus(); return; }
+  const btn = $('btnLogin');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span>进入中…';
+  try {
+    const me = await api('/api/auth/login', {method: 'POST', json: {name}});
+    state.user = me.userId;
+    state.me = me;
+    localStorage.setItem('ll_user', me.userId);
+    await enterApp();
+    toast(me.newAccount
+      ? `已为你创建账号「${me.displayName}」，未加入任何小组，所以只能看到「所有人」范围的技能`
+      : '欢迎回来，' + me.displayName);
+  } catch (e) {
+    toast(e.message, 'err');
+    $('loginName').focus();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '进入搭办助手';
+  }
+}
+
+async function enterApp() {
+  $('loginView').classList.remove('on');
+  $('app').style.display = 'flex';
+  renderWho();
+  await Promise.all([loadGroups(), loadPlatform()]);
+  await refreshSessions();
+  newSession(false);
+}
+
+/** 侧栏底部身份卡 —— 只展示「我是谁」，不再提供页面内切换 */
+function renderWho() {
+  const me = state.me || {};
+  $('whoName').textContent = me.displayName || me.userId || '未登录';
+  $('whoAvatar').textContent = (me.displayName || '搭').slice(0, 1);
+  const groups = (me.groupNames && me.groupNames.length) ? me.groupNames.join('、') : '未加入小组';
+  $('whoSub').textContent = `${me.dept || '部门未填'} · ${groups}`;
+}
+
+function bindLogin() {
+  $('btnLogin').onclick = submitLogin;
+  $('loginName').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitLogin();
+  });
+  $('knownList').addEventListener('click', (ev) => {
+    const b = ev.target.closest('.known');
+    if (!b) return;
+    $('loginName').value = b.dataset.n;
+    submitLogin();
+  });
+  $('btnLogout').onclick = async () => {
+    if (!await askConfirm('退出当前账号？会话记录还在服务端，重新用同名进来可以继续', '退出登录')) return;
+    if (state.ctrl) state.ctrl.abort();
+    localStorage.removeItem('ll_user');
+    state.user = '';
+    state.me = null;
+    state.sessionId = '';
+    state.attachments = [];
+    state.pending = [];
+    await showLogin();
+    toast('已退出登录');
+  };
+}
+
+async function loadGroups() {
+  state.groups = await api('/api/groups');
+}
+
+async function loadPlatform() {
+  const p = await api('/api/platform');
+  window.__platform = p;
+  $('modelBadge').textContent = `${p.agentName} · ${p.textModel}`
+      + (p.visionEnabled ? ' + ' + p.visionModel : ' · 图片理解已关闭')
+      + (p.enableThinking ? ' · 带思考过程' : '');
+  $('modelBadge').title = `免确认工具：${p.autoAllowTools.join('、')}\n需确认工具：${p.confirmTools.join('、')}`;
+  const hint = $('attachHint');
+  if (hint) {
+    hint.textContent = ` · 可一次多选，单条消息最多 ${p.attachmentMaxPerMessage} 个附件`;
+  }
+}
+
+/* =========================================================================
+ * 历史会话
+ * ========================================================================= */
+async function refreshSessions() {
+  const list = await api('/api/sessions?limit=50');
+  $('sessionList').innerHTML = list.length ? list.map(s => `
+    <li class="sess ${s.sessionId === state.sessionId ? 'active' : ''}" data-id="${esc(s.sessionId)}">
+      <div class="sess-main">
+        <div class="sess-title">${esc(s.title) || '(空会话)'}</div>
+        <div class="sess-meta">${esc(s.lastActiveAt || '').replace('T', ' ').slice(0, 16)} · ${s.messageCount} 条</div>
+      </div>
+      ${s.pendingActions.length ? '<span class="dot" title="有风险操作待确认"></span>' : ''}
+      <button class="sess-del" data-del="${esc(s.sessionId)}" title="删除会话">×</button>
+    </li>`).join('')
+    : '<li class="muted" style="padding:10px;font-size:12px">还没有会话</li>';
+}
+
+$('sessionList').addEventListener('click', async (ev) => {
+  const del = ev.target.dataset.del;
+  if (del) {
+    ev.stopPropagation();
+    if (!await askConfirm('删除该会话？消息和附件会一并清除', '删除会话')) return;
+    try { await api('/api/sessions/' + encodeURIComponent(del), {method: 'DELETE'}); toast('已删除');
+      if (del === state.sessionId) newSession(false);
+      await refreshSessions();
+    } catch (e) { toast(e.message, 'err'); }
+    return;
+  }
+  const li = ev.target.closest('.sess');
+  if (li) openSession(li.dataset.id);
+});
+
+async function openSession(id) {
+  try {
+    const d = await api('/api/sessions/' + encodeURIComponent(id));
+    state.sessionId = d.sessionId;
+    state.title = d.title || '新会话';
+    state.pending = d.pendingActions || [];
+    state.attachments = [];
+    $('chatTitle').textContent = state.title;
+    $('chatSub').textContent = `会话 ${d.sessionId.slice(0, 8)}… · ${d.messages.length} 条消息 · 可用技能 ${d.visibleSkills.length} 个`;
+    renderMessages(d.messages);
+    renderAttachments();
+    await refreshSessions();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function newSession(notify = true) {
+  state.sessionId = '';
+  state.title = '新会话';
+  state.pending = [];
+  state.attachments = [];
+  $('chatTitle').textContent = '新会话';
+  $('chatSub').textContent = '选择左侧历史会话可继续，或直接开始新对话';
+  $('messages').innerHTML = emptyState();
+  renderAttachments();
+  refreshSessions();
+  if (notify) toast('已开始新会话');
+}
+
+function emptyState() {
+  const sugs = ['查一下商户 M1001 的结算情况',
+                '算一下 (1200 + 380) * 0.06',
+                '我有哪些技能可以用？',
+                '给订单 O20261125001 发起退款'];
+  return `<div class="empty"><h3>有什么可以帮你？</h3>
+    <p>可以直接提问，也可以上传文档/图片让我读。涉及资金的操作我会先请你确认。</p>
+    <div class="sugs">${sugs.map(s => `<button class="sug">${esc(s)}</button>`).join('')}</div></div>`;
+}
+
+$('messages').addEventListener('click', (ev) => {
+  const sug = ev.target.closest('.sug');
+  if (sug) { $('input').value = sug.textContent; $('input').focus(); }
+});
+
+/* =========================================================================
+ * 消息渲染
+ * 历史回放（renderMessages）与实时流（streamChat 的 handleFrame）共用下面这套
+ * 构造时间线的函数，保证「第一次发出去的样子」和「第二次翻记录的样子」一致。
+ * ========================================================================= */
+function renderMessages(messages) {
+  const box = $('messages');
+  box.innerHTML = '';
+  if (!messages.length) { box.innerHTML = emptyState(); return; }
+  /*
+   * 一次回答在库里往往是好几条 assistant 消息（工具轮一条、最终轮一条），
+   * 但实时流里它们同属一块「执行过程」。这里按两条用户消息之间合并，
+   * 翻记录看到的块数、轮次、顺序才和当场看到的一致。
+   */
+  let proc = null;
+  let rounds = 0;
+  const closeProc = () => {
+    if (!proc) return;
+    summarize(proc);
+    proc = null;
+    rounds = 0;
+  };
+  messages.forEach(m => {
+    if (m.role === 'user') {
+      closeProc();
+      box.appendChild(userBubble(m.text, m.attachments));
+      return;
+    }
+    const steps = (m.steps || []).filter(s => s && (s.kind === 'thinking' ? s.text : s.toolCall));
+    if (steps.length) {
+      if (!proc) {
+        proc = newProcess();
+        box.appendChild(proc.el);
+      }
+      rounds++;
+      proc.rounds = rounds;          // 一条 assistant 消息 ≈ 一次模型调用，思考步骤上的「第 N 轮」靠它
+      steps.forEach(s => {
+        if (s.kind === 'thinking') addThinkingStep(proc, null, s.text);
+        else upsertTool(proc, s.toolCall);
+      });
+    }
+    if (m.text) box.appendChild(botBubble(m.text));
+  });
+  closeProc();
+  if (state.pending.length) box.appendChild(confirmCard(state.pending, true));
+  scrollBottom();
+}
+
+/** 用户气泡：只有他打的字 + 附件条，注入给模型的附件正文不会出现在这里 */
+function userBubble(text, attachments) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg me';
+  const list = (attachments || []).map(a => `
+    <div class="att">${a.image ? '🖼' : '📄'}
+      <span class="att-name">${esc(a.fileName)}</span>
+      <span class="att-size">${esc(a.sizeLabel || '')}</span>
+      ${a.downloadable
+        ? `<span class="att-dl" data-url="${esc(a.downloadUrl
+            || ('/api/attachments/' + a.attachmentId + '/raw?download=true'))}"
+            data-name="${esc(a.fileName)}">下载</span>` : ''}
+    </div>`).join('');
+  wrap.innerHTML = `<div class="avatar">我</div>
+    <div class="bubble">${text ? esc(text) : ''}${list ? `<div class="att-list">${list}</div>` : ''}</div>`;
+  wrap.querySelectorAll('.att-dl').forEach(el => {
+    el.onclick = () => downloadAttachment(el.dataset.url, el.dataset.name, el);
+  });
+  return wrap;
+}
+
+/**
+ * 下载附件原文。
+ *
+ * <p>必须走 fetch：身份在请求头 {@code X-User-Id} 里，直接用链接跳转浏览器不会带这个头，
+ * 拿到的只会是 401。取成 blob 再交给一个临时 <a download> 触发保存。
+ */
+async function downloadAttachment(url, fileName, el) {
+  const label = el ? el.textContent : '';
+  if (el) { el.textContent = '…'; el.style.pointerEvents = 'none'; }
+  try {
+    const res = await fetch(url, {headers: {'X-User-Id': state.user}});
+    if (!res.ok) {
+      let msg = 'HTTP ' + res.status;
+      try { msg = (await res.json()).message || msg; } catch (e) { /* 非 JSON 响应就用状态码 */ }
+      throw new Error(msg);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || 'attachment';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) {
+    toast('下载失败：' + e.message, 'err');
+  } finally {
+    if (el) { el.textContent = label; el.style.pointerEvents = ''; }
+  }
+}
+
+function botBubble(text, streaming) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg bot';
+  wrap.innerHTML = `<div class="avatar">搭</div><div class="bubble">${esc(text)}${streaming ? '<span class="spin"></span>' : ''}</div>`;
+  return wrap;
+}
+
+/* ---------- 执行过程时间线 ---------- */
+
+/** 一块时间线：折叠态只留一行摘要，展开后是思考段 + 工具步骤 + 用量收尾 */
+function newProcess() {
+  const el = document.createElement('div');
+  el.className = 'proc';
+  el.innerHTML = `<div class="proc-hd"><span class="caret">▶</span><b>执行过程</b><span class="proc-sum"></span></div>
+    <div class="proc-bd"></div>`;
+  const proc = {el, rounds: 0, thinkCount: 0, toolCount: 0, tokens: 0, elapsedMs: 0,
+                thinks: {}, tools: {}, touched: false};
+  el.querySelector('.proc-hd').onclick = () => { proc.touched = true; el.classList.toggle('open'); };
+  return proc;
+}
+
+/** 步骤一律插在用量行之前，保证「耗时/token」始终在末尾 */
+function procAppend(proc, node) {
+  const bd = proc.el.querySelector('.proc-bd');
+  const ft = bd.querySelector('.proc-ft');
+  if (ft) bd.insertBefore(node, ft); else bd.appendChild(node);
+  return node;
+}
+
+/** 一段思考；实时流按 blockId 复用同一个节点往后追加，历史回放一次性填好文本 */
+function addThinkingStep(proc, key, text) {
+  const step = procAppend(proc, document.createElement('div'));
+  step.className = 'step';
+  step.innerHTML = `<div class="step-hd">💭 思考 · 第 ${proc.rounds || 1} 轮</div><div class="think-body"></div>`;
+  if (text) step.querySelector('.think-body').textContent = text;
+  if (key) proc.thinks[key] = step;
+  proc.thinkCount++;
+  return step;
+}
+
+function appendThinking(proc, key, delta) {
+  const step = proc.thinks[key] || addThinkingStep(proc, key, '');
+  const body = step.querySelector('.think-body');
+  let text = body.firstChild;
+  if (!text || text.nodeType !== 3) {
+    text = document.createTextNode('');
+    body.insertBefore(text, body.firstChild);
+  }
+  text.nodeValue += delta;
+  if (!body.querySelector('.cursor')) body.insertAdjacentHTML('beforeend', '<span class="cursor"></span>');
+  body.scrollTop = body.scrollHeight;
+}
+
+const TOOL_STATE = {success: '已完成', error: '执行失败', interrupted: '已中断', denied: '已拒绝',
+  asking: '等待确认', submitted: '执行中', running: '执行中', allowed: '已放行', finished: '已完成',
+  pending: '待执行'};
+
+/** 按 toolCallId 取或建工具步骤 —— 开始/入参/结果分散在三帧里，必须落到同一张卡片上 */
+function upsertTool(proc, t) {
+  let el = (t.toolCallId && proc.tools[t.toolCallId]) || null;
+  if (!el && t.toolCallId) {
+    el = [...proc.el.querySelectorAll('.tool')].find(x => x.dataset.callId === t.toolCallId) || null;
+  }
+  if (!el) {
+    el = procAppend(proc, document.createElement('div'));
+    el.className = 'tool';
+    el.dataset.callId = t.toolCallId || '';
+    el.innerHTML = `<div class="tool-hd">🔧 <b class="t-title"></b><code class="t-name"></code><span class="tag"></span></div>`;
+    proc.toolCount++;
+    if (t.toolCallId) proc.tools[t.toolCallId] = el;
+  }
+  paintTool(el, t);
+  return el;
+}
+
+function paintTool(el, t) {
+  if (t.toolName) el.querySelector('.t-name').textContent = t.toolName;
+  const title = t.title || t.toolName;
+  if (title) el.querySelector('.t-title').textContent = title;
+  const tag = el.querySelector('.tag');
+  tag.textContent = t.denied ? '已拒绝' : (TOOL_STATE[t.state] || t.state || '进行中');
+  tag.className = 'tag ' + (t.denied ? 'deny'
+      : (t.state === 'asking' || t.state === 'submitted' || t.state === 'allowed' || !t.state ? 'wait' : ''));
+  setPre(el, 'args', t.arguments && Object.keys(t.arguments).length
+      ? '入参 ' + JSON.stringify(t.arguments, null, 2) : '');
+  setPre(el, 'result', t.result ? '结果 ' + t.result : '');
+}
+
+/** 同一 callId 可能来两帧（结果结束 + 全量拒绝），原地替换而不是再追加一块 */
+function setPre(el, kind, text) {
+  let pre = el.querySelector('pre.' + kind);
+  if (!text) { if (pre) pre.remove(); return; }
+  if (!pre) { pre = document.createElement('pre'); pre.className = kind; el.appendChild(pre); }
+  pre.textContent = text;
+}
+
+/** 用量收尾行：让「这轮花了多少」看得见，成本是可观测的而不是玄学 */
+function setUsageFooter(proc, d) {
+  let ft = proc.el.querySelector('.proc-ft');
+  if (!ft) {
+    ft = document.createElement('div');
+    ft.className = 'proc-ft';
+    proc.el.querySelector('.proc-bd').appendChild(ft);
+  }
+  const fmt = (n) => (n || 0).toLocaleString();
+  ft.textContent = `第 ${d.iteration || proc.rounds || 1} 轮模型调用：输入 ${fmt(d.inputTokens)} / 输出 ${fmt(d.outputTokens)} tokens`
+      + (d.reasoningTokens ? `（含思考 ${fmt(d.reasoningTokens)}）` : '')
+      + ` · 本轮 ${((d.elapsedMs || 0) / 1000).toFixed(1)}s`
+      + ` · 累计 ${fmt(proc.tokens)} tokens`;
+}
+
+/** 折叠态那一行摘要 */
+function summarize(proc) {
+  const bits = [];
+  if (proc.rounds > 1) bits.push(proc.rounds + ' 轮推理');
+  if (proc.thinkCount) bits.push(proc.thinkCount + ' 段思考');
+  if (proc.toolCount) bits.push(proc.toolCount + ' 次工具');
+  if (proc.tokens) bits.push(proc.tokens.toLocaleString() + ' tokens');
+  if (proc.elapsedMs) bits.push((proc.elapsedMs / 1000).toFixed(1) + 's');
+  proc.el.querySelector('.proc-sum').textContent = bits.join(' · ') || '进行中…';
+}
+
+/** 风险确认卡：批准 / 拒绝 / 本会话内不再询问 */
+function confirmCard(pending, readonlyReplay) {
+  const el = document.createElement('div');
+  el.className = 'confirm';
+  el.innerHTML = `<h4>⚠️ 有 ${pending.length} 个操作需要你确认</h4>
+    <div class="muted" style="font-size:12px">这些操作会真实改动数据，确认后才会执行；不处理就无法继续对话。</div>
+    <ul>${pending.map(p => `<li><b>${esc(p.title)}</b> <code>${esc(p.toolName)}</code><br>
+        <span style="font-size:12px">${esc(p.reason)}</span>
+        <pre>${esc(JSON.stringify(p.arguments, null, 2))}</pre></li>`).join('')}</ul>
+    <div class="confirm-act">
+      ${pending.map(p => `<label><input type="checkbox" class="always" data-id="${esc(p.toolCallId)}"> 同类操作本会话内不再询问</label>`).join('')}
+      <button class="icon-btn primary" data-approve="1">确认执行</button>
+      <button class="icon-btn" data-approve="0">拒绝</button>
+    </div>`;
+  el.querySelector('[data-approve="1"]').onclick = () => submitConfirm(pending, true, el);
+  el.querySelector('[data-approve="0"]').onclick = () => submitConfirm(pending, false, el);
+  return el;
+}
+
+function submitConfirm(pending, approved, card) {
+  const confirmations = pending.map(p => {
+    const cb = card.querySelector(`.always[data-id="${p.toolCallId}"]`);
+    return {toolCallId: p.toolCallId, approved, alwaysAllow: !!(cb && cb.checked),
+            reason: approved ? '用户已确认执行' : '用户拒绝了该操作'};
+  });
+  card.remove();
+  state.pending = [];
+  streamChat({sessionId: state.sessionId, confirmations});
+}
+
+/* =========================================================================
+ * 附件
+ * ========================================================================= */
+$('btnFile').onclick = () => $('fileInput').click();
+
+/** 单条消息的附件数量上限，后端同样会校验一次，这里只是少跑一趟 */
+function attachLimit() {
+  return (window.__platform || {}).attachmentMaxPerMessage || 10;
+}
+
+/**
+ * 待发送的附件 → 历史接口 {@code attachments} 的同款形状。
+ *
+ * <p>下载按钮只在后端确认「库里留有原始字节」时出现（{@code hasBinary}），
+ * 点了下不动的东西不如不显示。
+ */
+function asRefs(list) {
+  return (list || []).map(a => ({
+    attachmentId: a.attachmentId,
+    fileName: a.fileName,
+    sizeLabel: a.sizeLabel,
+    image: !!a.isImage,
+    downloadable: !!a.hasBinary,
+    downloadUrl: '/api/attachments/' + a.attachmentId + '/raw?download=true',
+  }));
+}
+
+/**
+ * 多选上传：并发发请求，坏一个不影响其他的。
+ *
+ * <p>结果只用一条 toast 汇总——连续调用会互相覆盖，用户只看得见最后一条。
+ */
+$('fileInput').onchange = async (ev) => {
+  const files = [...ev.target.files];
+  ev.target.value = '';
+  if (!files.length) return;
+  const limit = attachLimit();
+  const room = limit - state.attachments.length;
+  if (room <= 0) { toast(`一条消息最多 ${limit} 个附件，先去掉几个再传`, 'err'); return; }
+  const picked = files.slice(0, room);
+  const notes = [];
+  if (files.length > picked.length) notes.push(`只取前 ${picked.length} 个（上限 ${limit}）`);
+  try {
+    if (!state.sessionId) {                          // 附件要挂到会话上，没有就先建一个
+      const s = await api('/api/sessions', {method: 'POST'});
+      state.sessionId = s.sessionId;
+    }
+  } catch (e) { toast('建会话失败：' + e.message, 'err'); return; }
+
+  toast('上传中：' + picked.map(f => f.name).join('、'));
+  const settled = await Promise.allSettled(picked.map(f => {
+    const fd = new FormData();
+    fd.append('file', f);
+    return api(`/api/sessions/${encodeURIComponent(state.sessionId)}/attachments`, {method: 'POST', body: fd});
+  }));
+  const views = [];
+  let failedParse = 0;
+  let errors = [];
+  settled.forEach((r) => {
+    if (r.status === 'rejected') { errors.push(r.reason && r.reason.message ? r.reason.message : '上传失败'); return; }
+    views.push(r.value);
+    if (r.value.parseStatus === 'FAILED') failedParse++;
+  });
+  state.attachments.push(...views);
+  renderAttachments();
+  if (views.length) notes.push(`已添加 ${views.length} 个`);
+  if (failedParse) notes.push(`${failedParse} 个没抽到正文`);
+  if (errors.length) notes.push(`${errors.length} 个失败：${errors[0]}`);
+  toast(notes.join('，'), errors.length ? 'err' : '');
+};
+
+function renderAttachments() {
+  const n = state.attachments.length;
+  $('attachStrip').innerHTML = n
+    ? state.attachments.map(a => {
+        const bad = a.parseStatus === 'FAILED';
+        return `<span class="chip ${bad ? 'warn' : ''}">
+          ${a.isImage ? '🖼' : '📄'} ${esc(a.fileName)} · ${esc(a.sizeLabel)}
+          <span class="${bad ? 'muted' : 'ok-badge'}">${esc(a.parseMessage)}</span>
+          <button class="chip.x" data-drop="${esc(a.attachmentId)}" title="移除">×</button></span>`;
+      }).join('') + `<span class="chip muted" title="单条消息最多 ${attachLimit()} 个附件">${n}/${attachLimit()}</span>`
+    : '';
+  $('attachStrip').querySelectorAll('[data-drop]').forEach(b => {
+    b.onclick = () => { state.attachments = state.attachments.filter(x => x.attachmentId !== b.dataset.drop); renderAttachments(); };
+  });
+}
+
+/* =========================================================================
+ * 对话（SSE）
+ * Spring 输出的帧形如：event:token\ndata:{...}\n\n
+ * ========================================================================= */
+$('btnSend').onclick = () => sendInput();
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendInput(); }
+});
+$('btnNew').onclick = () => newSession();
+$('btnStop').onclick = () => { if (state.ctrl) { state.ctrl.abort(); toast('已停止接收'); } };
+
+function sendInput() {
+  const text = $('input').value.trim();
+  if (!text && !state.attachments.length) { toast('说点什么，或先上传文件'); return; }
+  if (state.streaming) { toast('上一条还在回复中'); return; }
+  $('input').value = '';
+  streamChat({
+    sessionId: state.sessionId,
+    message: text,
+    attachmentIds: state.attachments.map(a => a.attachmentId),
+  });
+}
+
+async function streamChat(payload) {
+  // 服务端会在 done 帧里回传真正生效的 sessionId（新会话时是服务端生成的）
+  $('messages').querySelector('.empty')?.remove();
+  const refs = asRefs(state.attachments.filter(a => (payload.attachmentIds || []).includes(a.attachmentId)));
+  if (payload.message || refs.length) {
+    // 和翻历史记录时完全一样的渲染：正文 + 附件条，不带注入给模型的原文
+    $('messages').appendChild(userBubble(payload.message || '', refs));
+    scrollBottom();
+  }
+  state.attachments = [];
+  renderAttachments();
+  setStreaming(true);
+
+  // 本轮的过程块插在这个锚点之后 —— 保证「执行过程」始终排在回答上面，与回放一致
+  const marker = document.createComment('turn');
+  $('messages').appendChild(marker);
+
+  let bubble = null;
+  let acc = '';
+  let proc = null;
+  const ctrl = new AbortController();
+  state.ctrl = ctrl;
+  try {
+    const res = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-User-Id': state.user},
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || ('HTTP ' + res.status));
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder('utf-8');
+    let buf = '';
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const evt = /^event:\s*(.+)$/m.exec(raw);
+        const dat = /^data:\s*(.+)$/m.exec(raw);
+        if (evt && dat) handleFrame(evt[1].trim(), JSON.parse(dat[1]));
+      }
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') showError(e.message);
+  } finally {
+    state.ctrl = null;
+    setStreaming(false);
+    if (bubble && acc) {
+      bubble.querySelector('.bubble').innerHTML = esc(acc);
+    }
+    finishTurn();
+  }
+
+  function ensureBubble() {
+    if (bubble) return bubble;
+    bubble = botBubble('', true);
+    $('messages').appendChild(bubble);
+    return bubble;
+  }
+
+  function ensureProcess() {
+    if (proc) return proc;
+    proc = newProcess();
+    marker.after(proc.el);
+    proc.el.classList.add('open');      // 正在想的时候摊开给人看，收完尾再折起
+    return proc;
+  }
+
+  /** 执行过程帧 → 时间线节点（phase 不认识就忽略，纯展示不能把对话搞挂） */
+  function handleProcess(d) {
+    const p = ensureProcess();
+    const key = (d.iteration || 0) + ':' + (d.blockId || 'thinking');
+    if (d.phase === 'step_start') {
+      p.rounds = Math.max(p.rounds, d.iteration || p.rounds + 1);
+    } else if (d.phase === 'thinking_start') {
+      addThinkingStep(p, key, '');
+    } else if (d.phase === 'thinking_delta') {
+      appendThinking(p, key, d.delta || '');
+    } else if (d.phase === 'tool_start') {
+      upsertTool(p, {toolCallId: d.toolCallId, toolName: d.toolName, title: d.title, state: 'submitted'});
+    } else if (d.phase === 'usage') {
+      p.tokens = (d.totalInputTokens || 0) + (d.totalOutputTokens || 0);
+      p.elapsedMs += d.elapsedMs || 0;
+      setUsageFooter(p, d);
+    } else if (d.phase === 'iter_limit') {
+      const warn = document.createElement('div');
+      warn.className = 'proc-warn';
+      warn.textContent = `已到 ${d.maxIters} 轮推理上限，这一步没走完就开始收尾了`;
+      procAppend(p, warn);
+    }
+    summarize(p);
+  }
+
+  /** 一轮结束：折回过程块（用户手动点开过就别动它），并停掉思考光标 */
+  function finishTurn() {
+    if (!proc) return;
+    proc.el.querySelectorAll('.cursor').forEach(c => c.remove());
+    if (!proc.touched) proc.el.classList.remove('open');
+    summarize(proc);
+  }
+
+  function handleFrame(type, d) {
+    if (type === 'token') {
+      const b = ensureBubble();
+      acc += d.delta || '';
+      b.querySelector('.bubble').innerHTML = esc(acc) + '<span class="spin"></span>';
+      scrollBottom();
+    } else if (type === 'process') {
+      handleProcess(d);
+      scrollBottom();
+    } else if (type === 'tool_call') {
+      // 入参齐了，回填到「开始执行」那一步上，不再另插一张卡
+      upsertTool(ensureProcess(), {toolCallId: d.toolCallId, toolName: d.toolName,
+                                   title: d.title, state: 'submitted', arguments: d.arguments});
+      summarize(proc);
+      bubble = null; acc = '';           // 工具之后的文字另起一段
+      scrollBottom();
+    } else if (type === 'tool_result') {
+      if (proc) {
+        upsertTool(proc, {toolCallId: d.toolCallId, toolName: d.toolName, denied: d.denied,
+                          state: d.denied ? 'denied' : (d.state || 'success'), result: d.result});
+        summarize(proc);
+      }
+    } else if (type === 'confirm_required') {
+      state.pending = d.pending || [];
+      finishTurn();
+      $('messages').appendChild(confirmCard(state.pending, false));
+      scrollBottom();
+    } else if (type === 'error') {
+      if (d.pending && d.pending.length) {
+        state.pending = d.pending;
+        $('messages').appendChild(confirmCard(state.pending, false));
+      }
+      showError(d.message);
+    } else if (type === 'done') {
+      if (d.sessionId) state.sessionId = d.sessionId;
+      if (!acc && !d.text && !d.awaitingConfirmation) showError('本轮没有返回内容');
+      refreshSessions();
+      updateHead(d, payload.message);
+    }
+  }
+}
+
+function updateHead(d, asked) {
+  const sub = $('chatSub');
+  sub.textContent = `会话 ${state.sessionId.slice(0, 8)}… · ${d.awaitingConfirmation ? '等待你确认风险操作' : '回复完成'}`;
+  // 标题口径与侧栏一致：取首条用户消息前 30 字（服务端同一规则），不用模型的回答
+  if (state.title === '新会话' && asked) {
+    state.title = asked.split('\n')[0].slice(0, 30);
+    $('chatTitle').textContent = state.title;
+  }
+}
+
+function showError(msg) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg bot';
+  wrap.innerHTML = `<div class="avatar">搭</div><div class="bubble err">出错了：${esc(msg)}</div>`;
+  $('messages').appendChild(wrap);
+  scrollBottom();
+}
+
+function setStreaming(on) {
+  state.streaming = on;
+  $('btnSend').disabled = on;
+  $('btnSend').textContent = on ? '回复中…' : '发送';
+  $('btnStop').hidden = !on;
+}
+
+function scrollBottom() {
+  const m = $('messages');
+  m.scrollTop = m.scrollHeight;
+}
+
+/* =========================================================================
+ * 技能管理
+ * ========================================================================= */
+$('btnSkills').onclick = async () => {
+  try { await openSkills(); $('skillMask').classList.add('on'); } catch (e) { toast(e.message, 'err'); }
+};
+$('btnTools').onclick = async () => {
+  try { await renderTools(); $('toolMask').classList.add('on'); } catch (e) { toast(e.message, 'err'); }
+};
+document.querySelectorAll('.close').forEach(b => b.onclick = () => $(b.dataset.close).classList.remove('on'));
+document.querySelectorAll('.mask').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('on'); }));
+
+async function openSkills(editing) {
+  const list = await api('/api/skills');
+  state.skills = list;
+  const me = state.me || {};
+  $('skillList').innerHTML = `<div class="tip" style="margin-bottom:12px">
+      当前身份 <b>${esc(me.displayName || state.user)}</b>${me.groupNames && me.groupNames.length ? '（' + esc(me.groupNames.join('、')) + '）' : '（未加入小组）'}
+      可见 ${list.length} 个技能。
+      可见即可用：这里列出的技能，助手在这一轮对话里同样能看到并使用。
+      <button class="icon-btn" style="padding:4px 10px;margin-left:8px" id="btnCheck">权限一致性自检</button>
+    </div>`
+    + (list.length ? list.map(s => `
+      <div class="skill-row">
+        <div class="main">
+          <div class="skill-top"><b>${esc(s.name)}</b>
+            <span class="pill ${s.visibility === 'ALL' ? 'all' : s.visibility === 'GROUP' ? 'group' : ''}">${esc(s.visibilityLabel)}</span>
+            ${s.ownerUserId === state.user ? '<span class="pill mine">我上传的</span>' : ''}
+            <span class="muted" style="font-size:12px">by ${esc(s.ownerName)}</span>
+          </div>
+          <div class="skill-desc">${esc(s.description)}</div>
+          <div class="muted" style="font-size:11px">
+            ${s.visibility === 'GROUP' && s.groupNames.length ? '开放小组：' + esc(s.groupNames.join('、')) + ' · ' : ''}
+            ${s.resourceCount ? s.resourceCount + ' 个资源文件 · ' : ''}
+            更新于 ${esc((s.updatedAt || '').replace('T', ' ').slice(0, 16))}
+          </div>
+        </div>
+        <div class="skill-act">
+          <button data-view="${esc(s.name)}">查看</button>
+          ${s.editable ? `<button data-edit="${esc(s.name)}">编辑</button>
+             <button class="del" data-del-skill="${esc(s.name)}">删除</button>` : '<span class="muted" style="font-size:11px">仅作者可改</span>'}
+        </div>
+      </div>`).join('')
+    : '<p class="muted">还没有可用技能，上传一个试试。</p>');
+
+  $('skillForm').innerHTML = skillFormHtml(editing, false);
+  bindSkillForm(false);
+  $('skillList').querySelector('#btnCheck').onclick = consistencyCheck;
+  $('skillList').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => loadForEdit(b.dataset.edit));
+  $('skillList').querySelectorAll('[data-view]').forEach(b => b.onclick = () => loadForEdit(b.dataset.view, true));
+  $('skillList').querySelectorAll('[data-del-skill]').forEach(b => b.onclick = async () => {
+    if (!await askConfirm('删除技能「' + b.dataset.delSkill + '」？该操作不可撤销', '删除技能')) return;
+    try { await api('/api/skills/' + encodeURIComponent(b.dataset.delSkill), {method: 'DELETE'});
+      toast('已删除'); await openSkills(); } catch (e) { toast(e.message, 'err'); }
+  });
+}
+
+function skillFormHtml(skill, readonly) {
+  const s = skill || {};
+  const title = !skill ? '新建技能' : readonly ? '查看技能（只读）' : '编辑技能';
+  return `<div style="border-top:1px solid var(--line);padding-top:14px;margin-top:6px">
+    <h4 style="margin:0 0 10px">${title}</h4>
+    <div class="form">
+      <div>
+        <label>技能名称（唯一，创建后不可改）</label>
+        <input class="inp" id="skName" value="${esc(s.name || '')}" ${skill ? 'readonly style="background:#f5f6f8"' : 'placeholder="如：结算差异核对"'}>
+      </div>
+      <div>
+        <label>一句话描述（会写进提示词，影响助手是否选用它）</label>
+        <input class="inp" id="skDesc" value="${esc(s.description || '')}" placeholder="核对商户结算单与订单金额的差异">
+      </div>
+      <div class="full">
+        <label>技能正文（Markdown，写清楚步骤和口径）</label>
+        <textarea class="code" id="skContent" placeholder="# 使用场景&#10;&#10;## 步骤&#10;1. …">${esc(s.content || '')}</textarea>
+      </div>
+      <div>
+        <label>可见 / 可用范围</label>
+        <div class="radios" id="skVis">
+          ${['PRIVATE', 'GROUP', 'ALL'].map(v => `
+            <label><input type="radio" name="vis" value="${v}" ${((s.visibility || 'PRIVATE') === v) ? 'checked' : ''}>
+              ${{PRIVATE: '仅自己', GROUP: '指定小组', ALL: '所有人'}[v]}</label>`).join('')}
+        </div>
+      </div>
+      <div>
+        <label>授权小组（选「指定小组」时生效）</label>
+        <div class="grp" id="skGroups">${state.groups.map(g => `
+          <label class="${(s.groupIds || []).includes(g.groupId) ? 'on' : ''}" data-g="${esc(g.groupId)}">${esc(g.name)}</label>`).join('') || '<span class="muted">暂无小组</span>'}</div>
+      </div>
+      <div class="full muted" style="font-size:12px">
+        也可以用文件建技能：<code class="inl">SKILL.md</code>（顶部要写 name / description）或含 SKILL.md 的 <code class="inl">.zip</code>
+        <button class="icon-btn" id="btnPickSkill" style="margin-left:8px;padding:4px 10px">选择文件</button>
+        <input type="file" id="skillFile" accept=".md,.zip,.markdown,.txt" hidden>
+        <span id="skillFileName"></span>
+      </div>
+      <div class="full" style="display:flex;gap:10px;align-items:center">
+        <button class="icon-btn primary" id="btnSaveSkill" ${readonly ? 'disabled' : ''}>${skill ? '保存修改' : '创建技能'}</button>
+        <button class="icon-btn" id="btnResetSkill">清空表单</button>
+        <span class="muted" id="skillSaving"></span>
+      </div>
+    </div>
+  </div>`;
+}
+
+/**
+ * 表单事件绑定。
+ *
+ * <p>不管新建、编辑还是只读查看都要绑：之前只在有 skill 参数时绑定，
+ * 结果「新建技能」那一栏点了没反应。
+ */
+function bindSkillForm(readonly) {
+  $('skVis').addEventListener('change', syncGroupEnabled);
+  syncGroupEnabled();
+  $('skGroups').querySelectorAll('label[data-g]').forEach(l => l.onclick = () => l.classList.toggle('on'));
+  $('btnResetSkill').onclick = () => { $('skillForm').innerHTML = skillFormHtml(); bindSkillForm(false); };
+  $('btnSaveSkill').onclick = saveSkill;
+  $('btnPickSkill') && ($('btnPickSkill').onclick = () => $('skillFile').click());
+  $('skillFile') && ($('skillFile').onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $('skillFileName').textContent = f.name;
+    if (/\.(md|markdown|txt)$/.test(f.name.toLowerCase())) {
+      const r = new FileReader();
+      r.onload = () => {
+        const m = /^---([\s\S]*?)---/.exec(r.result);
+        if (m) {
+          const name = /^\s*name:\s*(.+)$/m.exec(m[1]);
+          const desc = /^\s*description:\s*(.+)$/m.exec(m[1]);
+          if (name) $('skName').value = name[1].trim();
+          if (desc) $('skDesc').value = desc[1].trim();
+        }
+        $('skContent').value = r.result;
+        toast('已读取文件内容，点「创建技能」提交；zip 里带资源文件请直接上传文件');
+      };
+      r.readAsText(f);
+    }
+  });
+}
+
+function syncGroupEnabled() {
+  const v = (document.querySelector('#skVis input:checked') || {}).value;
+  $('skGroups').style.opacity = v === 'GROUP' ? '1' : '.4';
+}
+
+async function loadForEdit(name, readonly) {
+  try {
+    const d = await api('/api/skills/' + encodeURIComponent(name));
+    const payload = {...d.summary, content: d.content, resources: d.resources};
+    $('skillForm').innerHTML = skillFormHtml(payload, !!readonly);
+    bindSkillForm(!!readonly);
+    $('skillForm').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function saveSkill() {
+  const name = $('skName').value.trim();
+  const body = {
+    name,
+    description: $('skDesc').value.trim(),
+    content: $('skContent').value,
+    visibility: (document.querySelector('#skVis input:checked') || {value: 'PRIVATE'}).value,
+    groupIds: [...$('skGroups').querySelectorAll('.on')].map(l => l.dataset.g),
+  };
+  const file = $('skillFile') && $('skillFile').files[0];
+  $('skillSaving').innerHTML = '<span class="spin"></span>提交中';
+  try {
+    let view;
+    if (file && file.name.toLowerCase().endsWith('.zip')) {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('visibility', body.visibility);
+      body.groupIds.forEach(g => fd.append('groupIds', g));
+      view = await api('/api/skills/upload', {method: 'POST', body: fd});
+    } else {
+      const exist = state.skills.some(s => s.name === name);
+      view = exist
+        ? await api('/api/skills/' + encodeURIComponent(name), {method: 'PUT', json: body})
+        : await api('/api/skills', {method: 'POST', json: body});
+    }
+    toast('已保存：' + view.summary.name);
+    await openSkills();
+    await refreshSessions();
+  } catch (e) {
+    toast(e.message, 'err');
+    if (e.code === 'SKILL_NAME_CONFLICT') $('skName').focus();
+  } finally {
+    const s = $('skillSaving');
+    if (s) s.textContent = '';
+  }
+}
+
+/** 三层一致性自检：页面列表 / 运行时仓库 / 真实 prompt */
+async function consistencyCheck() {
+  if (!state.sessionId) { toast('先在当前会话里发一条消息，我才有 prompt 可比对'); return; }
+  try {
+    const r = await api('/api/debug/skill-consistency?sessionId=' + encodeURIComponent(state.sessionId));
+    const html = `<div class="tip" style="margin-top:12px">
+        <b>${r.consistent ? '✅ 一致' : '❌ 不一致'}</b> · ${esc(r.note)}<br>
+        页面可见：${r.pageSkills.map(esc).join('、') || '无'}<br>
+        运行时放行：${r.runtimeSkills.map(esc).join('、') || '无'}<br>
+        模型实际看到：${r.promptSkills.length ? r.promptSkills.map(esc).join('、') : '（未抓到快照）'}<br>
+        <span class="muted">prompt 长度 ${r.promptChars ?? '-'} 字 · 快照时间 ${esc(r.capturedAt || '-')}</span>
+      </div>`;
+    $('skillList').insertAdjacentHTML('beforeend', html);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* =========================================================================
+ * 工具与权限说明
+ * ========================================================================= */
+async function renderTools() {
+  const [tools, skills] = await Promise.all([api('/api/tools'), api('/api/skills')]);
+  $('toolBody').innerHTML = `
+    <div class="tip">权限规则由代码里的 <code class="inl">@Tool(readOnly=…)</code> 注解决定，前端只是展示，改不了判定。</div>
+    <table style="margin-top:12px">
+      <thead><tr><th style="width:210px">工具</th><th>说明</th><th style="width:120px">执行方式</th></tr></thead>
+      <tbody>${tools.map(t => `<tr>
+        <td><b>${esc(t.title)}</b><br><code>${esc(t.name)}</code></td>
+        <td>${esc(t.description || '-')}${t.confirmReason ? `<br><span class="muted" style="font-size:12px">${esc(t.confirmReason)}</span>` : ''}</td>
+        <td>${t.requiresConfirm ? '<span class="tag wait">需你确认</span>' : '<span class="tag">免确认</span>'}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <h4 style="margin:18px 0 8px">我可见可用的技能（${skills.length}）</h4>
+    <table><thead><tr><th style="width:210px">技能</th><th>描述</th><th style="width:110px">范围</th><th style="width:90px">作者</th></tr></thead>
+      <tbody>${skills.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.description)}</td>
+        <td>${esc(s.visibilityLabel)}</td><td>${esc(s.ownerName)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">无</td></tr>'}</tbody>
+    </table>`;
+}
+
+boot();
+</script>
+</body>
+</html>
+

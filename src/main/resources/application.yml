@@ -1,0 +1,88 @@
+server:
+  port: 9000
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: ai-agent-platform
+
+  # 本机 MySQL：agent_app 是专用账号，权限只收敛在 agent_ai 库（已验证跨库 CREATE 被拒）
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/agent_ai?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    username: ${AGENT_DB_USERNAME:agent_app}
+    password: ${AGENT_DB_PASSWORD:654321}
+    hikari:
+      pool-name: agent-pool
+      maximum-pool-size: 20
+      # AgentScope 的状态存储直接用这个 DataSource，长事务会占连接，超时给到 30s
+      connection-timeout: 30000
+
+  # 自建表（5 张）由 schema.sql 管，全部 IF NOT EXISTS，每次启动执行都安全。
+  # 框架表只在真正需要它的那个组件里建：agentscope_sessions（AgentStateStore）、
+  # agentscope_skills + agentscope_skill_resources（MysqlSkillRepository）。
+  # 框架方言层默认还会顺带建 agentscope_store / agentscope_snapshots（本项目用不到），
+  # 已在 AgentScopeConfig#agentStateStore 里用 autoCreateTable(false) 关掉。
+  # data.sql 只在目标表为空时才灌演示数据，不会把删过的用户/小组关系插回来。
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      data-locations: classpath:data.sql
+
+  servlet:
+    multipart:
+      # Boot 默认 1MB，附件场景必须显式放大
+      max-file-size: 20MB
+      max-request-size: 60MB
+
+  mvc:
+    async:
+      # SSE 长连接超时，与 agent-platform.sse-timeout-ms 保持一致（10 分钟）
+      request-timeout: 600000
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+agent-platform:
+  dashscope:
+    # 生产应走环境变量注入，这里给本机联调用的默认值
+    api-key: ${DASHSCOPE_API_KEY:sk-ws-H.YDPXPPP.TTDW.MEUCIEs_kBJGXuXzuEMv7Xf3pcUrP_IAI_6j6H0-h_noY5dPAiEAlRW8RbkmGUksoOj4zJnfckFklffNoPD6YiIeV-8zY18}
+    text-model: qwen-plus
+    # 实测该 key（业务空间 sk-ws-…）没有 qwen-vl-max / qwen-vl-plus 权限，会报 Model not exist；
+    # qwen3-vl-plus 可用。换 key 后如果要用别的模型，改这里即可，代码不写死。
+    vision-model: qwen3-vl-plus
+    # 文本模型思考模式（DashScope enable_thinking）。开着时前端「执行过程」里会多出一段实时思考文本，
+    # 且思考内容随会话一起入库、历史回看也在。关掉只是不显示思考，工具步骤照旧；
+    # 换模型或不计 token 成本时可按需关闭：ENABLE_THINKING=false
+    enable-thinking: ${ENABLE_THINKING:true}
+  agent:
+    name: 搭办助手
+    max-iters: 10
+  attachment:
+    # 注入模型前的文本截断上限，防止超长文档把上下文挤爆
+    max-text-chars: 20000
+    # 一次消息最多带几个附件（前端多选也受这个数约束）
+    max-per-message: 10
+    # 一次消息里所有文档抽取文本的合计上限，超了直接报错而不是偷偷少喂
+    max-total-chars-per-message: 60000
+  sse-timeout-ms: 600000
+
+logging:
+  level:
+    com.agentplatform: INFO
+    io.agentscope: INFO

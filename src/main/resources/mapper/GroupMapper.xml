@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 小组 / 小组成员 SQL -->
+<mapper namespace="com.agentplatform.persistence.mapper.GroupMapper">
+
+    <select id="listAll" resultType="com.agentplatform.persistence.entity.GroupEntity">
+        SELECT group_id, name, created_at
+        FROM ai_group
+        ORDER BY group_id
+    </select>
+
+    <!-- skill 可见性过滤的热路径：每次 agent 调用都会查，走 ai_group_member 的 idx_member_user -->
+    <select id="listGroupIdsByUser" resultType="java.lang.String">
+        SELECT group_id
+        FROM ai_group_member
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="listUserIdsByGroup" resultType="java.lang.String">
+        SELECT user_id
+        FROM ai_group_member
+        WHERE group_id = #{groupId}
+    </select>
+
+    <select id="findById" resultType="com.agentplatform.persistence.entity.GroupEntity">
+        SELECT group_id, name, created_at
+        FROM ai_group
+        WHERE group_id = #{groupId}
+    </select>
+
+</mapper>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 用户表 SQL。列名用下划线，靠 map-underscore-to-camel-case 自动映射到实体驼峰字段 -->
+<mapper namespace="com.agentplatform.persistence.mapper.UserMapper">
+
+    <sql id="baseColumns">
+        user_id, display_name, dept, enabled, created_at
+    </sql>
+
+    <select id="findEnabledById" resultType="com.agentplatform.persistence.entity.UserEntity">
+        SELECT <include refid="baseColumns"/>
+        FROM ai_user
+        WHERE user_id = #{userId}
+          AND enabled = 1
+    </select>
+
+    <!-- 登录页只填姓名，所以姓名是查询键；唯一索引 uk_user_display_name 保证一人一条 -->
+    <select id="findEnabledByDisplayName" resultType="com.agentplatform.persistence.entity.UserEntity">
+        SELECT <include refid="baseColumns"/>
+        FROM ai_user
+        WHERE display_name = #{displayName}
+          AND enabled = 1
+        LIMIT 1
+    </select>
+
+    <!-- 判重不区分启用状态，否则可能撞上已停用用户的主键 -->
+    <select id="existsById" resultType="boolean">
+        SELECT COUNT(1) > 0
+        FROM ai_user
+        WHERE user_id = #{userId}
+    </select>
+
+    <insert id="insert" parameterType="com.agentplatform.persistence.entity.UserEntity">
+        INSERT INTO ai_user (user_id, display_name, dept, enabled)
+        VALUES (#{userId}, #{displayName}, #{dept}, #{enabled})
+    </insert>
+
+    <select id="listEnabled" resultType="com.agentplatform.persistence.entity.UserEntity">
+        SELECT <include refid="baseColumns"/>
+        FROM ai_user
+        WHERE enabled = 1
+        ORDER BY created_at, user_id
+    </select>
+
+</mapper>
